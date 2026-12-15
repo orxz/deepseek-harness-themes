@@ -13,7 +13,7 @@ dsh web
 
 What the eleven themes look like: [previews](previews.md).
 
-Open Settings → General: the Theme row appears right after the host Appearance row. The built-in cubes (Light / Dark / System) behave exactly like the host row; the additional entries switch to the registered themes. Third-party selection persists in the `dsh-themes` settings namespace, so switching themes afterwards is a browser preference and needs no further command.
+Open Settings → General: the Theme row appears after the host Appearance and font rows. The built-in cubes (Light / Dark / System) behave exactly like the host row; the additional entries switch to the registered themes. Third-party selection persists in the `dsh-themes` settings namespace, so switching themes afterwards is a browser preference and needs no further command.
 
 ![The Theme picker row under Settings → General](../screenshots/settings.png)
 
@@ -21,7 +21,7 @@ Open Settings → General: the Theme row appears right after the host Appearance
 
 - deepseek-harness with the Web surface (`dsh-web-app` composition), since themes are browser client plugins.
 - pnpm on `PATH`: `dsh plugin` forwards its arguments to pnpm inside the profile directory. `corepack enable` is enough.
-- Nothing else. The harness supplies cordis, schemastery, React, and the client runtime through the loader's module table and the maintained `$DSH_HOME/profiles/node_modules` fallback, and the picker bundle inlines the theme catalog, so the profile installs one package and no companions.
+- Nothing else. The harness supplies cordis, schemastery, React, and the client store through the loader's module table and the maintained `$DSH_HOME/profiles/node_modules` fallback, and the picker bundle inlines the theme catalog, so the profile installs one package and no companions.
 - A profile to install into. Profiles live under `$DSH_HOME/profiles/<name>` (`$DSH_HOME` defaults to `~/.dsh`), and `web` is the shipped Web profile, initialized on first use. `--profile` is required and has no default, so every command here names `web`; substitute your own profile name if you keep one, remembering that a self-made profile carries `@deepseek-ai/dsh-base` alone until you add the Web app layer to it.
 
 ## Full plugin: `@dshthemes/ui`

@@ -96,10 +96,10 @@ primary 与 secondary 文字承载正文，满足 WCAG AA。tertiary 与 caption
 
 ## 持久化边界
 
-按宿主设计，第三方选择是进程本地的。选择器插件将其持久化到自己的设置命名空间：
+第三方选择是浏览器偏好，由宿主设置服务持久化。选择器插件拥有自己的设置命名空间，本地提供商默认将其写入 harness 主目录补丁：
 
 ```yaml
-# $DSH_HOME/settings.yaml
+# ~/.dsh/cordis.patch.yml
 dsh-themes:
   theme: catppuccin
 ```

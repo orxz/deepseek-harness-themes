@@ -2,13 +2,14 @@
  * Type contract for deepseek-harness themes.
  *
  * These declarations mirror the published theme extension point of
- * `@deepseek-ai/dsh-client-ui-theme@0.0.1-rc.1`
- * (packages/client/ui-theme/src/client/index.ts): `ThemeTokens`,
- * `ThemeDefinition`, `ThemeSnapshot`, and the `register`/`setTheme` surface of
- * its ThemeService. This package keeps the contract self-contained so that it
- * type-checks and tests without depending on the dsh application tree at
- * build time; at runtime the host's ThemeService satisfies `ThemeRegistry`
- * structurally.
+ * `@deepseek-ai/dsh-client-ui-theme` (0.3.x,
+ * packages/client/ui-theme/src/client/index.ts): `ThemeTokens`,
+ * `ThemeDefinition`, and the `register` surface of its `ThemeRuntime`. This
+ * package keeps the contract self-contained so that it type-checks and tests
+ * without depending on the dsh application tree at build time; at runtime the
+ * host's `ThemeRuntime` satisfies `ThemeRegistry` structurally. The host's
+ * `ThemeDefinition` additionally allows an optional `icons` replacement map,
+ * which these themes do not use.
  */
 
 /** Theme token dictionary: `--dsw-alias-*` overrides keyed by variable name. */

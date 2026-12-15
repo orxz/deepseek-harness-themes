@@ -1,40 +1,56 @@
 /**
  * Host-side registration for the picker's durable settings namespace. The
  * browser plugin body lives in `./client.ts`; this entry is the Node half the
- * dsh Loader mounts when a composition row names this package, mirroring the
- * host/client split of `@deepseek-ai/dsh-client-ui-theme` (its Host entry
- * registers the settings namespace, its client entry owns the browser face).
+ * dsh Loader mounts when a composition row names this package.
+ *
+ * The Host settings service builds each entry's browser-facing form from the
+ * plugin's exported `Config` schema (volatile fields only), so the durable
+ * `dsh-themes` namespace is declared in `./schema.ts` and re-exported here.
+ * The entry also opts out of the auto-generated settings presentation,
+ * because the picker owns its own General-section row.
  *
  * Declared structurally so the package type-checks without the dsh
  * application tree; at runtime the real host Context satisfies it.
  */
 
-import { THEMES_NAMESPACE } from "./preference.ts";
-import { THEME_PREFERENCE_SCHEMA } from "./schema.ts";
+export { Config } from "./schema.ts";
 
 /** The host settings face this entry consumes. */
 export interface HostSettingsService {
-  register(namespace: string, schema: unknown): void;
+  /**
+   * Register this entry's settings presentation policy.
+   * @param policy - `auto: false` hides the auto-generated form; the plugin
+   *   owns its settings surface.
+   * @param owner - the plugin fiber the policy belongs to.
+   * @returns the disposer removing the policy.
+   */
+  configure(policy: { auto?: boolean }, owner: unknown): () => void;
+}
+
+/** The settings-seam child context the optional inject delivers. */
+export interface SettingsSeamContext {
+  settings: HostSettingsService;
+  effect(thunk: () => unknown, label?: string): void;
 }
 
 /** The host plugin face the dsh Loader mounts. */
 export interface PickerHostContext {
-  inject(
-    deps: string[],
-    callback: (ctx: { settings: HostSettingsService }) => void,
-  ): void;
+  inject(deps: string[], callback: (ctx: SettingsSeamContext) => void): void;
+  /** The plugin fiber handed to the settings presentation policy. */
+  fiber: unknown;
 }
 
-/** Optional services this entry consumes. */
-export const inject = ["settings"] as const;
-
 /**
- * Host plugin body: register the durable `dsh-themes` namespace into the Host
- * settings service when one is composed, so the settings document accepts and
- * schema-validates the third-party theme selection.
+ * Host plugin body: when a settings service is composed, register the
+ * `auto: false` presentation policy for this entry so the auto-generated form
+ * stays hidden behind the picker's own row. The re-exported `Config` schema
+ * is what makes the durable `dsh-themes` namespace readable and writable.
  */
 export function apply(ctx: PickerHostContext): void {
   ctx.inject(["settings"], (settingsCtx) => {
-    settingsCtx.settings.register(THEMES_NAMESPACE, THEME_PREFERENCE_SCHEMA);
+    settingsCtx.effect(
+      () => settingsCtx.settings.configure({ auto: false }, ctx.fiber),
+      "dsh-themes: settings presentation policy",
+    );
   });
 }

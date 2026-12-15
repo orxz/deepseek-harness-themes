@@ -3,6 +3,9 @@
   "version": "0.2.0",
   "description": "Theme picker plugin for deepseek-harness themes: registers all themes, adds a settings row, and persists third-party selection",
   "type": "module",
+  "engines": {
+    "dsh": "^0.3.0-rc.1"
+  },
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
   "exports": {
@@ -20,9 +23,11 @@
     "client": {
       "inject": [
         "@deepseek-ai/dsh-client-ui-theme",
-        "@deepseek-ai/dsh-client-runtime",
-        "@deepseek-ai/dsh-client-ui-slots",
-        "@deepseek-ai/dsh-client-locale"
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-api-remotes"
       ],
       "platform": "web",
       "immediately": true
@@ -51,8 +56,8 @@
   ],
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
-    "@deepseek-ai/dsh-client-runtime": "^0.0.1-rc.1",
-    "@deepseek-ai/schemastery": "^3.18.1",
+    "@deepseek-ai/dsh-client-store": "^0.3.0-rc.1",
+    "@deepseek-ai/schemastery": "^3.19.0",
     "@dshthemes/core": "workspace:^",
     "react": "^18.2.0 || ^19.0.0"
   },
@@ -60,7 +65,7 @@
     "@deepseek-ai/cordis": {
       "optional": true
     },
-    "@deepseek-ai/dsh-client-runtime": {
+    "@deepseek-ai/dsh-client-store": {
       "optional": true
     },
     "@deepseek-ai/schemastery": {
@@ -83,16 +88,19 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
-    "@deepseek-ai/schemastery": "3.18.1",
+    "@deepseek-ai/dsh-client-store": "0.3.0-rc.1",
+    "@deepseek-ai/schemastery": "3.20.0",
     "@dshthemes/core": "workspace:^",
     "@testing-library/dom": "10.4.1",
     "@testing-library/react": "^16.3.2",
     "@tsdown/css": "^0.22.14",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.4",
+    "immer": "^11.2.14",
     "jsdom": "^30.0.1",
     "react": "^19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "zustand": "^5.1.0"
   },
   "dependencies": {
     "clsx": "2.1.1"

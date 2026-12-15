@@ -3,6 +3,9 @@
   "version": "0.2.0",
   "description": "Theme definitions and registration helpers for deepseek-harness themes",
   "type": "module",
+  "engines": {
+    "dsh": "^0.3.0-rc.1"
+  },
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
   "exports": {

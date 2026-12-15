@@ -1,51 +1,95 @@
 import { describe, expect, it, vi } from "vitest";
-import { apply, inject, SETTINGS_NS } from "../src/client.ts";
+import {
+  apply,
+  BUILTIN_THEME_NAMESPACE,
+  inject,
+  SETTINGS_NS,
+} from "../src/client.ts";
 import type { PickerClientContext } from "../src/client.ts";
 
 /** Build a fake client context capturing every seam the plugin touches. */
 function makeCtx() {
   const effect = vi.fn((thunk: () => unknown, _label?: string) => thunk());
-  const register = vi.fn(() => () => {});
-  const setTheme = vi.fn();
-  const getTheme = vi.fn(() => ({
-    preference: "system",
-    active: { id: "dark", colorScheme: "dark" as const, tokens: {} },
-    themes: [
-      { id: "catppuccin", colorScheme: "dark" as const, tokens: {} },
-      { id: "dracula", colorScheme: "dark" as const, tokens: {} },
-    ],
-    revision: 0,
-  }));
-  const scope = {
-    getSnapshot: vi.fn(() => ({
-      status: "ready" as const,
-      value: undefined as unknown,
-      writable: true,
-      mode: "host" as const,
-    })),
-    subscribe: vi.fn(() => subscribeDispose),
-    set: vi.fn(async () => {}),
-  };
-  const bind = vi.fn(() => scope);
-  const slotsInject = vi.fn((_name: string, factory: () => unknown) =>
-    factory(),
-  );
-  const slotsRegister = vi.fn((_entry: unknown, _component: unknown) => ({}));
-  const localeRegister = vi.fn();
-  const subscribeDispose = vi.fn();
   const listeners = new Map<string, Array<(payload: unknown) => void>>();
+  const onDispose = vi.fn();
   const on = vi.fn((event: string, listener: (payload: unknown) => void) => {
     const list = listeners.get(event) ?? [];
     list.push(listener);
     listeners.set(event, list);
     return onDispose;
   });
-  const onDispose = vi.fn();
+  const emit = (event: string, payload: unknown): void => {
+    for (const listener of listeners.get(event) ?? []) listener(payload);
+  };
+
+  const themeState = {
+    preference: "system",
+    activeId: "dark",
+    activeScheme: "dark" as "light" | "dark",
+  };
+  const registered = [
+    { id: "catppuccin", colorScheme: "dark" as const, tokens: {} },
+    { id: "dracula", colorScheme: "dark" as const, tokens: {} },
+  ];
+  const getTheme = vi.fn(() => ({
+    preference: themeState.preference,
+    active: {
+      id: themeState.activeId,
+      colorScheme: themeState.activeScheme,
+      tokens: {},
+    },
+    themes: registered,
+    revision: 0,
+  }));
+  // The host emits synchronously inside setTheme, exactly like ThemeRuntime.
+  const setTheme = vi.fn((id: string) => {
+    themeState.preference = id;
+    themeState.activeId = id === "system" ? "dark" : id;
+    const found = registered.find((t) => t.id === id);
+    if (found !== undefined) themeState.activeScheme = found.colorScheme;
+    emit("theme/change", {
+      preference: themeState.preference,
+      active: getTheme().active,
+    });
+  });
+  const register = vi.fn(() => () => {});
+  const form = {
+    getSnapshot: vi.fn(() => ({
+      status: "ready" as const,
+      value: undefined as unknown,
+      writable: true,
+    })),
+    subscribe: vi.fn(() => formSubscribeDispose),
+    set: vi.fn(async () => true),
+  };
+  const schemeListeners: Array<() => void> = [];
+  const scheme = {
+    getSnapshot: vi.fn(() => ({
+      status: "ready" as const,
+      value: undefined as unknown,
+      writable: true,
+    })),
+    subscribe: vi.fn((listener: () => void) => {
+      schemeListeners.push(listener);
+      return schemeSubscribeDispose;
+    }),
+    set: vi.fn(async () => true),
+  };
+  const schemeSubscribeDispose = vi.fn();
+  const formSubscribeDispose = vi.fn();
+  const configFormsGet = vi.fn((entryId: string) =>
+    entryId === BUILTIN_THEME_NAMESPACE ? scheme : form,
+  );
+  const slotsInject = vi.fn((_name: string, factory: () => unknown) =>
+    factory(),
+  );
+  const slotsRegister = vi.fn((_entry: unknown, _component: unknown) => ({}));
+  const localeRegister = vi.fn();
   const ctx = {
     effect,
     on,
     theme: { register, setTheme, getTheme },
-    settingsScope: { bind },
+    configForms: { get: configFormsGet },
     slots: { inject: slotsInject, register: slotsRegister },
     locale: { register: localeRegister },
   } as PickerClientContext;
@@ -55,24 +99,35 @@ function makeCtx() {
     register,
     setTheme,
     getTheme,
-    bind,
-    scope,
+    themeState,
+    configFormsGet,
+    form,
+    scheme,
+    schemeListeners,
     slotsInject,
     slotsRegister,
     localeRegister,
     onDispose,
-    subscribeDispose,
-    emit: (event: string, payload: unknown) => {
-      for (const listener of listeners.get(event) ?? []) listener(payload);
-    },
+    formSubscribeDispose,
+    schemeSubscribeDispose,
+    emit,
   };
+}
+
+/** Capture the row's injected face from the slot registration. */
+function faceOf(slotsRegister: ReturnType<typeof vi.fn>) {
+  const entry = slotsRegister.mock.calls[0]?.[0] as {
+    inject: (actions: unknown) => { setTheme: (id: string) => void };
+  };
+  return entry.inject({ sync: () => {} });
 }
 
 describe("ui plugin assembly", () => {
   it("declares the seam injections it consumes", () => {
     expect([...inject].sort()).toEqual([
+      "configForms",
       "locale",
-      "settingsScope",
+      "remote",
       "slots",
       "theme",
     ]);
@@ -91,12 +146,14 @@ describe("ui plugin assembly", () => {
     expect(register).toHaveBeenCalled();
   });
 
-  it("binds the dsh-themes settings namespace", () => {
-    const { ctx, bind } = makeCtx();
+  it("reads the marker form and the host built-in section", () => {
+    const { ctx, configFormsGet } = makeCtx();
 
     apply(ctx);
 
-    expect(bind).toHaveBeenCalledWith({ namespace: "dsh-themes" });
+    expect(configFormsGet).toHaveBeenCalledWith("dsh-themes");
+    expect(configFormsGet).toHaveBeenCalledWith(BUILTIN_THEME_NAMESPACE);
+    expect(BUILTIN_THEME_NAMESPACE).toBe("ui-theme");
   });
 
   it("registers picker dictionaries through a labelled effect", () => {
@@ -126,31 +183,42 @@ describe("ui plugin assembly", () => {
     const entry = slotsRegister.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(entry.name).toBe("settings.general.item");
     expect(entry.id).toBe("themes");
-    expect(entry.order).toBe(11);
+    expect(entry.order).toBe(12);
     expect(entry.locale).toBe(SETTINGS_NS);
   });
 
-  it("routes the injected setTheme face to the theme service", () => {
-    const { ctx, setTheme, slotsRegister } = makeCtx();
+  it("routes the injected setTheme face to the picker selection", () => {
+    const { ctx, setTheme, form, slotsRegister } = makeCtx();
 
     apply(ctx);
 
-    const entry = slotsRegister.mock.calls[0]?.[0] as {
-      inject: (actions: unknown) => { setTheme: (id: string) => void };
-    };
-    const face = entry.inject({ sync: () => {} });
-    face.setTheme("dracula");
+    faceOf(slotsRegister).setTheme("dracula");
 
     expect(setTheme).toHaveBeenCalledWith("dracula");
+    expect(form.set).toHaveBeenCalledWith("theme", "dracula");
   });
 
-  it("restores the persisted selection on activation", () => {
-    const { ctx, scope, setTheme } = makeCtx();
-    scope.getSnapshot = vi.fn(() => ({
+  it("clears the durable marker for a built-in picker selection", () => {
+    const { ctx, form, slotsRegister } = makeCtx();
+    form.getSnapshot = vi.fn(() => ({
       status: "ready" as const,
       value: { theme: "catppuccin" },
       writable: true,
-      mode: "host" as const,
+    }));
+
+    apply(ctx);
+
+    faceOf(slotsRegister).setTheme("light");
+
+    expect(form.set).toHaveBeenCalledWith("theme", "system");
+  });
+
+  it("converges on the persisted selection at activation", () => {
+    const { ctx, form, setTheme } = makeCtx();
+    form.getSnapshot = vi.fn(() => ({
+      status: "ready" as const,
+      value: { theme: "catppuccin" },
+      writable: true,
     }));
 
     apply(ctx);
@@ -158,22 +226,79 @@ describe("ui plugin assembly", () => {
     expect(setTheme).toHaveBeenCalledWith("catppuccin");
   });
 
-  it("listens for theme/change and persists third-party actives", async () => {
-    const { ctx, scope, emit } = makeCtx();
+  it("re-asserts the recorded selection when a built-in activation arrives", async () => {
+    const { ctx, form, scheme, setTheme, themeState, emit } = makeCtx();
+    form.getSnapshot = vi.fn(() => ({
+      status: "ready" as const,
+      value: { theme: "catppuccin" },
+      writable: true,
+    }));
+    scheme.getSnapshot = vi.fn(() => ({
+      status: "ready" as const,
+      value: { preference: "dark" },
+      writable: true,
+    }));
 
     apply(ctx);
-    await Promise.resolve();
+    // The activation converged to catppuccin; emulate the host adoption
+    // copying the persisted built-in preference over the live one.
+    themeState.preference = "dark";
+    themeState.activeId = "dark";
     emit("theme/change", {
-      preference: "dracula",
-      active: { id: "dracula", colorScheme: "dark" },
+      preference: "dark",
+      active: { id: "dark", colorScheme: "dark" },
     });
-    await Promise.resolve();
 
-    expect(scope.set).toHaveBeenCalledWith("theme", "dracula");
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(setTheme).toHaveBeenLastCalledWith("catppuccin");
+  });
+
+  it("leaves an external built-in activation alone when the marker is clear", () => {
+    const { ctx, setTheme, emit } = makeCtx();
+
+    apply(ctx);
+    emit("theme/change", {
+      preference: "dark",
+      active: { id: "dark", colorScheme: "dark" },
+    });
+
+    expect(setTheme).not.toHaveBeenCalled();
+  });
+
+  it("yields the marker when the host section switches built-in", () => {
+    const { ctx, form, scheme, schemeListeners } = makeCtx();
+    form.getSnapshot = vi.fn(() => ({
+      status: "ready" as const,
+      value: { theme: "catppuccin" },
+      writable: true,
+    }));
+    scheme.getSnapshot = vi.fn(() => ({
+      status: "ready" as const,
+      value: { preference: "light" },
+      writable: true,
+    }));
+
+    apply(ctx);
+    scheme.getSnapshot = vi.fn(() => ({
+      status: "ready" as const,
+      value: { preference: "dark" },
+      writable: true,
+    }));
+    for (const listener of schemeListeners) listener();
+
+    expect(form.set).toHaveBeenCalledWith("theme", "system");
   });
 
   it("tears the picker lifecycle down through the effect disposer", () => {
-    const { ctx, effect, onDispose, scope, subscribeDispose } = makeCtx();
+    const {
+      ctx,
+      effect,
+      onDispose,
+      form,
+      formSubscribeDispose,
+      schemeSubscribeDispose,
+    } = makeCtx();
 
     apply(ctx);
 
@@ -190,7 +315,8 @@ describe("ui plugin assembly", () => {
     teardown();
 
     expect(onDispose).toHaveBeenCalledTimes(1);
-    expect(subscribeDispose).toHaveBeenCalledTimes(1);
-    expect(scope.set).not.toHaveBeenCalled();
+    expect(formSubscribeDispose).toHaveBeenCalledTimes(1);
+    expect(schemeSubscribeDispose).toHaveBeenCalledTimes(1);
+    expect(form.set).not.toHaveBeenCalled();
   });
 });

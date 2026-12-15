@@ -13,7 +13,7 @@ dsh web
 
 十一个主题的外观见[主题预览](previews.zh.md)。
 
-打开 设置 → General：Theme 行紧跟在宿主 Appearance 行之后。内置三立方块（Light / Dark / System）与宿主行为完全一致；其余条目切换到已注册主题。第三方选择持久化在 `dsh-themes` 设置命名空间，因此之后换主题只是浏览器偏好，不再需要任何命令。
+打开 设置 → General：Theme 行在宿主 Appearance 与字体行之后。内置三立方块（Light / Dark / System）与宿主行为完全一致；其余条目切换到已注册主题。第三方选择持久化在 `dsh-themes` 设置命名空间，因此之后换主题只是浏览器偏好，不再需要任何命令。
 
 ![设置 → General 中的 Theme 选择行](../screenshots/settings.png)
 
@@ -21,7 +21,7 @@ dsh web
 
 - 带有 Web 界面（`dsh-web-app` 组合）的 deepseek-harness，主题是浏览器客户端插件。
 - pnpm 在 `PATH` 上：`dsh plugin` 会把参数转发给 profile 目录下的 pnpm。执行 `corepack enable` 即可。
-- 没有别的了。cordis、schemastery、React 与客户端运行时由 harness 经 loader 模块表和 `$DSH_HOME/profiles/node_modules` 兜底目录提供，主题目录又已内联进选择器 bundle，因此 profile 只装一个包、不装任何伴生包。
+- 没有别的了。cordis、schemastery、React 与客户端存储（dsh-client-store）由 harness 经 loader 模块表和 `$DSH_HOME/profiles/node_modules` 兜底目录提供，主题目录又已内联进选择器 bundle，因此 profile 只装一个包、不装任何伴生包。
 - 一个用于安装的 profile。profile 位于 `$DSH_HOME/profiles/<name>`（`$DSH_HOME` 默认 `~/.dsh`），`web` 是随包的 Web profile，首次使用时自动初始化。`--profile` 为必填且没有默认值，因此本文所有命令都显式写 `web`；若你自建了 profile，替换成它的名字即可，但要记得自建 profile 只带 `@deepseek-ai/dsh-base`，Web 应用层需要你自己加。
 
 ## 完整插件：`@dshthemes/ui`

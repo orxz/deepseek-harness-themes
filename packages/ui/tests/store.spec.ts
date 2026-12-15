@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createPickerStore } from "../src/store.ts";
 import type { PickerStoreActions, PickerStoreState } from "../src/store.ts";
-import type { BakedActions } from "@deepseek-ai/dsh-client-runtime/client";
+import type { BakedActions } from "@deepseek-ai/dsh-client-store";
 
 const INITIAL: PickerStoreState = {
   preference: "system",

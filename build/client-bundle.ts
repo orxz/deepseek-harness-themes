@@ -28,6 +28,9 @@ export const PLATFORM_MODULES = [
   "react-dom",
   "react-dom/client",
   "@deepseek-ai/cordis",
+  // Statically linked into the shell's frozen module table; the 0.2.3
+  // dynamic-plugin migration deliberately left it a baseline module.
+  "@deepseek-ai/dsh-client-store",
   "@deepseek-ai/dsh-client-ui-slots",
   "@deepseek-ai/dsh-client-web-react",
   "@deepseek-ai/dsh-client-ui-primitives",

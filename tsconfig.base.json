@@ -19,10 +19,7 @@
     "paths": {
       "@dshthemes/core": ["./packages/core/src/index.ts"],
       "@dshthemes/core/client": ["./packages/core/src/client.ts"],
-      "@dshthemes/ui/client": ["./packages/ui/src/index.ts"],
-      "@deepseek-ai/dsh-client-runtime/client": [
-        "./build/dsh-types/runtime-client.d.ts"
-      ]
+      "@dshthemes/ui/client": ["./packages/ui/src/index.ts"]
     }
   }
 }

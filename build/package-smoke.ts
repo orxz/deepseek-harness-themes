@@ -24,9 +24,7 @@ const PUBLIC_SPECIFIERS = [
   "@dshthemes/ui/client",
 ] as const;
 
-const DIRECT_CLIENT_HOST_IMPORTS = [
-  "@deepseek-ai/dsh-client-runtime/client",
-] as const;
+const DIRECT_CLIENT_HOST_IMPORTS = ["@deepseek-ai/dsh-client-store"] as const;
 
 const REQUIRED_PACKAGE_FILES = [
   "LICENSE",

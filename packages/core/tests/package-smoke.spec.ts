@@ -75,24 +75,24 @@ describe("client bundle validation", () => {
   it("accepts bundles that leave every direct host runtime external", () => {
     expect(() =>
       validateClientHostImports(`
-        require("@deepseek-ai/dsh-client-runtime/client");
+        require("@deepseek-ai/dsh-client-store");
         require("react/jsx-runtime");
       `),
     ).not.toThrow();
   });
 
   it("serves platform seeds and the plugins the package injects", () => {
-    // `dsh-client-runtime/client` is not a seed word: the loader resolves it
-    // because the package injects that plugin, so the injected list has to be
-    // part of the judgement rather than a hard-coded allowance.
+    // `dsh-client-ui-settings/client` is not a seed word: the loader resolves
+    // it because the package injects that plugin, so the injected list has to
+    // be part of the judgement rather than a hard-coded allowance.
     expect(() =>
       validateClientBundle(
         `
         require("react/jsx-runtime");
         require("@deepseek-ai/dsh-client-ui-primitives");
-        require("@deepseek-ai/dsh-client-runtime/client");
+        require("@deepseek-ai/dsh-client-ui-settings/client");
       `,
-        ["@deepseek-ai/dsh-client-runtime"],
+        ["@deepseek-ai/dsh-client-ui-settings"],
       ),
     ).not.toThrow();
   });
@@ -103,30 +103,30 @@ describe("client bundle validation", () => {
     expect(() =>
       validateClientBundle(
         `
-        require("@deepseek-ai/dsh-client-runtime/client");
+        require("@deepseek-ai/dsh-client-store");
         require("@deepseek-ai/schemastery");
       `,
-        ["@deepseek-ai/dsh-client-runtime"],
+        ["@deepseek-ai/dsh-client-ui-settings"],
       ),
     ).toThrow(
       "client bundle requires @deepseek-ai/schemastery, which the browser module table does not serve",
     );
   });
 
-  it("rejects a bundle whose host runtime resolves through no injection", () => {
+  it("rejects a bundle whose host module resolves through no injection", () => {
     expect(() =>
       validateClientBundle(
-        `require("@deepseek-ai/dsh-client-runtime/client");`,
+        `require("@deepseek-ai/dsh-client-ui-settings/client");`,
       ),
     ).toThrow(
-      "client bundle requires @deepseek-ai/dsh-client-runtime/client, which the browser module table does not serve",
+      "client bundle requires @deepseek-ai/dsh-client-ui-settings/client, which the browser module table does not serve",
     );
   });
 
   it("rejects a bundle that embeds a direct host runtime", () => {
     expect(() =>
       validateClientHostImports("export const bakedActions = {};"),
-    ).toThrow("client bundle embeds @deepseek-ai/dsh-client-runtime/client");
+    ).toThrow("client bundle embeds @deepseek-ai/dsh-client-store");
   });
 });
 
