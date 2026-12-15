@@ -10,8 +10,9 @@ describe("client entry", () => {
   it("exports the browser plugin body directly", () => {
     expect(typeof clientApply).toBe("function");
     expect([...clientInject].sort()).toEqual([
+      "configForms",
       "locale",
-      "settingsScope",
+      "remote",
       "slots",
       "theme",
     ]);

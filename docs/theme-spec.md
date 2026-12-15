@@ -104,10 +104,10 @@ Inverted surfaces are out of scope: `tooltip-bg` pairs with
 
 ## Persistence boundary
 
-Third-party selection is process-local by host design. The picker plugin persists it under its own settings namespace:
+Third-party selection is a browser preference persisted through the Host settings service. The picker plugin owns its own settings namespace, and the local provider writes it into the harness home patch by default:
 
 ```yaml
-# $DSH_HOME/settings.yaml
+# ~/.dsh/cordis.patch.yml
 dsh-themes:
   theme: catppuccin
 ```

@@ -22,18 +22,43 @@ describe("bundle manifest", () => {
     expect(manifest.dsh?.bundle?.patch).toBe("./cordis.patch.yml");
     expect(manifest.files).toContain("cordis.patch.yml");
     expect(manifest.peerDependencies?.["@deepseek-ai/schemastery"]).toBe(
-      "^3.18.1",
+      "^3.19.0",
     );
-    expect(manifest.peerDependencies?.["@deepseek-ai/dsh-client-runtime"]).toBe(
-      "^0.0.1-rc.1",
+    expect(manifest.peerDependencies?.["@deepseek-ai/dsh-client-store"]).toBe(
+      "^0.3.0-rc.1",
     );
     expect(manifest.dependencies).not.toHaveProperty(
       "@deepseek-ai/schemastery",
     );
     expect(manifest.dependencies).not.toHaveProperty(
-      "@deepseek-ai/dsh-client-runtime",
+      "@deepseek-ai/dsh-client-store",
     );
     expect(manifest.devDependencies?.["@dshthemes/core"]).toBe("workspace:^");
+  });
+
+  it("requires a DSH release with the config-form client API", () => {
+    const manifest = JSON.parse(readPackageFile("package.json")) as {
+      engines?: { dsh?: string };
+      peerDependencies?: Record<string, string>;
+    };
+
+    expect(manifest.engines?.dsh).toBe("^0.3.0-rc.1");
+    // The pre-0.3 client-runtime package must not linger in the peer set.
+    expect(manifest.peerDependencies).not.toHaveProperty(
+      "@deepseek-ai/dsh-client-runtime",
+    );
+  });
+
+  it("orders the client row after the services it consumes", () => {
+    const manifest = JSON.parse(readPackageFile("package.json")) as {
+      dsh?: { client?: { inject?: string[] } };
+    };
+    const injects = manifest.dsh?.client?.inject ?? [];
+
+    expect(injects).toContain("@deepseek-ai/dsh-client-ui-theme");
+    expect(injects).toContain("@deepseek-ai/dsh-client-ui-settings");
+    expect(injects).toContain("@deepseek-ai/dsh-client-locale");
+    expect(injects).not.toContain("@deepseek-ai/dsh-client-runtime");
   });
 
   it("asks the installing profile for none of its peers", () => {

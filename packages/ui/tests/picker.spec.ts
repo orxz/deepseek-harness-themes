@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { themes } from "@dshthemes/core";
 import { createPicker } from "../src/picker.ts";
-import type { PickerThemeService, PickerSettingsScope } from "../src/picker.ts";
+import type {
+  PickerConfigForm,
+  PickerConfigStatus,
+  PickerThemeService,
+} from "../src/picker.ts";
 
 /** Build a theme service stub backed by the shipped catalog. */
 function makeThemeService(
@@ -42,20 +46,27 @@ function makeThemeService(
   };
 }
 
-/** Build a settings scope stub with a mutable durable section. */
-function makeScope(
+/** Build a settings form stub with a mutable durable section. */
+function makeForm(
   initial: Record<string, unknown> = {},
-  initialStatus: string = "ready",
-): PickerSettingsScope<{ theme?: string }> {
+  initialStatus: PickerConfigStatus = "ready",
+): PickerConfigForm<{ theme?: string }> & {
+  change: (
+    patch: Record<string, unknown>,
+    status?: PickerConfigStatus,
+  ) => Promise<boolean>;
+} {
   const listeners: Array<() => void> = [];
   let section = initial;
   let status = initialStatus;
+  const notify = (): void => {
+    for (const listener of listeners) listener();
+  };
   return {
     getSnapshot: vi.fn(() => ({
       status,
       value: section as { theme?: string } | undefined,
       writable: true,
-      mode: "host",
     })),
     subscribe: vi.fn((listener: () => void) => {
       listeners.push(listener);
@@ -67,155 +78,449 @@ function makeScope(
     set: vi.fn(async (field: string, value: unknown) => {
       status = "ready";
       section = { ...section, [field]: value };
-      for (const listener of listeners) listener();
+      notify();
+      return true;
     }),
+    change: async (patch: Record<string, unknown>, next = "ready") => {
+      status = next;
+      section = { ...section, ...patch };
+      notify();
+      return true;
+    },
   };
 }
 
-describe("createPicker", () => {
-  it("restores a persisted third-party theme that is still registered", () => {
-    const theme = makeThemeService();
-    const scope = makeScope({ theme: "catppuccin" });
-    const picker = createPicker(theme, scope);
+/** Build a Host `ui-theme` section stub with a mutable preference. */
+function makeScheme(initial: string | undefined = undefined): PickerConfigForm<{
+  preference?: string;
+}> & {
+  changePref: (next: string | undefined) => void;
+} {
+  const listeners: Array<() => void> = [];
+  let preference = initial;
+  return {
+    getSnapshot: vi.fn(() => ({
+      status: "ready" as const,
+      value: preference === undefined ? undefined : { preference },
+      writable: true,
+    })),
+    subscribe: vi.fn((listener: () => void) => {
+      listeners.push(listener);
+      return () => {
+        const index = listeners.indexOf(listener);
+        if (index >= 0) listeners.splice(index, 1);
+      };
+    }),
+    set: vi.fn(async () => true),
+    changePref: (next: string | undefined): void => {
+      preference = next;
+      for (const listener of listeners) listener();
+    },
+  };
+}
 
-    picker.restore();
+const NORD = { id: "nord", colorScheme: "dark" as const };
+
+describe("createPicker durable marker convergence", () => {
+  it("adopts a persisted registered third-party marker on ready", () => {
+    const theme = makeThemeService();
+    const form = makeForm({ theme: "catppuccin" });
+    const scheme = makeScheme();
+
+    createPicker(theme, form, scheme);
 
     expect(theme.setTheme).toHaveBeenCalledWith("catppuccin");
   });
 
-  it("ignores a persisted value that is no longer registered", () => {
+  it("converges on a marker change confirmed by the form", async () => {
     const theme = makeThemeService();
-    const scope = makeScope({ theme: "unknown-theme" });
-    const picker = createPicker(theme, scope);
+    const form = makeForm({ theme: "system" });
+    const scheme = makeScheme();
+    const picker = createPicker(theme, form, scheme);
+    expect(theme.setTheme).not.toHaveBeenCalled();
 
-    picker.restore();
+    await form.change({ theme: "dracula" });
+
+    expect(theme.setTheme).toHaveBeenCalledWith("dracula");
+    picker.dispose();
+  });
+
+  it("ignores a marker the registry no longer knows", () => {
+    const theme = makeThemeService();
+    const form = makeForm({ theme: "gone" });
+    const scheme = makeScheme();
+
+    createPicker(theme, form, scheme);
 
     expect(theme.setTheme).not.toHaveBeenCalled();
   });
 
-  it("ignores the system default marker on restore", () => {
+  it("ignores the system default marker", () => {
     const theme = makeThemeService();
-    const scope = makeScope({ theme: "system" });
-    const picker = createPicker(theme, scope);
+    const form = makeForm({ theme: "system" });
+    const scheme = makeScheme();
 
-    picker.restore();
+    createPicker(theme, form, scheme);
 
     expect(theme.setTheme).not.toHaveBeenCalled();
   });
 
-  it("ignores a non-string persisted value on restore", () => {
+  it("waits for a ready section, then converges", async () => {
     const theme = makeThemeService();
-    const scope = makeScope({ theme: 7 });
-    const picker = createPicker(theme, scope);
-
-    picker.restore();
-
-    expect(theme.setTheme).not.toHaveBeenCalled();
-  });
-
-  it("restores a persisted selection once the scope becomes ready", async () => {
-    const theme = makeThemeService();
-    const scope = makeScope({}, "loading");
-    const picker = createPicker(theme, scope);
-
-    picker.restore();
+    const form = makeForm({}, "loading");
+    const scheme = makeScheme();
+    const picker = createPicker(theme, form, scheme);
     expect(theme.setTheme).not.toHaveBeenCalled();
 
-    // The scope settles with the persisted section; the subscription fires.
-    await scope.set("theme", "catppuccin");
+    await form.change({ theme: "catppuccin" });
 
     expect(theme.setTheme).toHaveBeenCalledWith("catppuccin");
+    picker.dispose();
   });
 
-  it("restores immediately when the scope is already ready at creation", () => {
+  it("ignores a non-string marker", () => {
     const theme = makeThemeService();
-    const scope = makeScope({ theme: "catppuccin" });
+    const form = makeForm({ theme: 7 });
+    const scheme = makeScheme();
 
-    createPicker(theme, scope);
+    createPicker(theme, form, scheme);
+
+    expect(theme.setTheme).not.toHaveBeenCalled();
+  });
+});
+
+describe("createPicker select", () => {
+  it("records, switches, and persists a third-party selection", () => {
+    const theme = makeThemeService();
+    const form = makeForm({ theme: "system" });
+    const scheme = makeScheme();
+    const picker = createPicker(theme, form, scheme);
+
+    picker.select("catppuccin");
 
     expect(theme.setTheme).toHaveBeenCalledWith("catppuccin");
+    expect(form.set).toHaveBeenCalledWith("theme", "catppuccin");
+    picker.dispose();
   });
 
-  it("persists a third-party active theme on sync", async () => {
+  it("clears the marker for a built-in selection", () => {
     const theme = makeThemeService();
-    const scope = makeScope();
-    const picker = createPicker(theme, scope);
+    const form = makeForm({ theme: "catppuccin" });
+    const scheme = makeScheme();
+    const picker = createPicker(theme, form, scheme);
 
-    await picker.sync({
-      preference: "catppuccin",
-      active: { id: "catppuccin", colorScheme: "dark" },
-    });
+    picker.select("light");
 
-    expect(scope.set).toHaveBeenCalledWith("theme", "catppuccin");
+    expect(theme.setTheme).toHaveBeenCalledWith("light");
+    expect(form.set).toHaveBeenCalledWith("theme", "system");
+    picker.dispose();
   });
 
-  it("resets the durable marker when the active theme is built-in", async () => {
+  it("skips the durable write when the document already agrees", () => {
     const theme = makeThemeService();
-    const scope = makeScope({ theme: "catppuccin" });
-    const picker = createPicker(theme, scope);
+    const form = makeForm({ theme: "catppuccin" });
+    const scheme = makeScheme();
+    const picker = createPicker(theme, form, scheme);
 
-    await picker.sync({
-      preference: "light",
-      active: { id: "light", colorScheme: "light" },
-    });
+    picker.select("catppuccin");
 
-    expect(scope.set).toHaveBeenCalledWith("theme", "system");
+    expect(theme.setTheme).toHaveBeenCalledWith("catppuccin");
+    expect(form.set).not.toHaveBeenCalled();
+    picker.dispose();
   });
 
-  it("does not rewrite an already-clear marker for built-in actives", async () => {
+  it("skips the durable write for a built-in selection with a clear marker", () => {
     const theme = makeThemeService();
-    const scope = makeScope({ theme: "system" });
-    const picker = createPicker(theme, scope);
+    const form = makeForm({ theme: "system" });
+    const scheme = makeScheme();
+    const picker = createPicker(theme, form, scheme);
 
-    await picker.sync({
+    picker.select("dark");
+
+    expect(theme.setTheme).toHaveBeenCalledWith("dark");
+    expect(form.set).not.toHaveBeenCalled();
+    picker.dispose();
+  });
+});
+
+describe("createPicker onChange", () => {
+  const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+  it("syncs intent on a third-party activation without writing", async () => {
+    const theme = makeThemeService();
+    const form = makeForm({ theme: "system" });
+    const scheme = makeScheme("dark");
+    const picker = createPicker(theme, form, scheme);
+
+    picker.onChange({ preference: "catppuccin", active: NORD });
+    await tick();
+
+    expect(theme.setTheme).not.toHaveBeenCalled();
+    expect(form.set).not.toHaveBeenCalled();
+    picker.dispose();
+  });
+
+  it("re-asserts the recorded intent after the event dispatch completes", async () => {
+    const theme = makeThemeService();
+    const form = makeForm({ theme: "catppuccin" });
+    const scheme = makeScheme("dark");
+    const picker = createPicker(theme, form, scheme);
+    // The create-time convergence already switched to the marker; emulate
+    // the host adoption copying the persisted section over the live one.
+    theme.setTheme("dark");
+
+    picker.onChange({
       preference: "dark",
       active: { id: "dark", colorScheme: "dark" },
     });
+    // The dispatch must not see a synchronous undo.
+    expect(theme.setTheme).toHaveBeenLastCalledWith("dark");
 
-    expect(scope.set).not.toHaveBeenCalled();
+    await tick();
+
+    expect(theme.setTheme).toHaveBeenLastCalledWith("catppuccin");
+    picker.dispose();
   });
 
-  it("skips a redundant durable write when the marker already matches", async () => {
+  it("skips the undo when the section preference lags a user built-in choice", async () => {
     const theme = makeThemeService();
-    const scope = makeScope({ theme: "catppuccin" });
-    const picker = createPicker(theme, scope);
+    const form = makeForm({ theme: "catppuccin" });
+    const scheme = makeScheme("light");
+    const picker = createPicker(theme, form, scheme);
+    theme.setTheme("dark");
 
-    await picker.sync({
-      preference: "catppuccin",
-      active: { id: "catppuccin", colorScheme: "dark" },
+    picker.onChange({
+      preference: "dark",
+      active: { id: "dark", colorScheme: "dark" },
     });
+    await tick();
 
-    expect(scope.set).not.toHaveBeenCalled();
+    expect(theme.setTheme).toHaveBeenLastCalledWith("dark");
+    picker.dispose();
   });
 
-  it("delegates selection to the theme service", () => {
+  it("skips the undo when the recorded intent is the default", async () => {
     const theme = makeThemeService();
-    const scope = makeScope();
-    const picker = createPicker(theme, scope);
+    const form = makeForm({ theme: "system" });
+    const scheme = makeScheme("dark");
+    const picker = createPicker(theme, form, scheme);
 
-    picker.setTheme("dracula");
+    picker.onChange({
+      preference: "dark",
+      active: { id: "dark", colorScheme: "dark" },
+    });
+    await tick();
 
-    expect(theme.setTheme).toHaveBeenCalledWith("dracula");
+    expect(theme.setTheme).not.toHaveBeenCalled();
+    picker.dispose();
+  });
+
+  it("skips the undo for an unregistered intent", async () => {
+    const theme = makeThemeService();
+    const form = makeForm({ theme: "gone" });
+    const scheme = makeScheme("dark");
+    const picker = createPicker(theme, form, scheme);
+
+    picker.onChange({
+      preference: "dark",
+      active: { id: "dark", colorScheme: "dark" },
+    });
+    await tick();
+
+    expect(theme.setTheme).not.toHaveBeenCalled();
+    picker.dispose();
+  });
+
+  it("skips the undo when the live preference already matches the intent", async () => {
+    const theme = makeThemeService();
+    const form = makeForm({ theme: "catppuccin" });
+    const scheme = makeScheme("dark");
+    const picker = createPicker(theme, form, scheme);
+    // The create-time convergence already switched to the marker.
+    const calls = (theme.setTheme as ReturnType<typeof vi.fn>).mock.calls
+      .length;
+
+    picker.onChange({
+      preference: "dark",
+      active: { id: "dark", colorScheme: "dark" },
+    });
+    await tick();
+
+    expect((theme.setTheme as ReturnType<typeof vi.fn>).mock.calls.length).toBe(
+      calls,
+    );
+    picker.dispose();
+  });
+
+  it("skips the undo after dispose", async () => {
+    const theme = makeThemeService();
+    const form = makeForm({ theme: "catppuccin" });
+    const scheme = makeScheme("dark");
+    const picker = createPicker(theme, form, scheme);
+    theme.setTheme("dark");
+
+    picker.onChange({
+      preference: "dark",
+      active: { id: "dark", colorScheme: "dark" },
+    });
+    picker.dispose();
+    await tick();
+
+    expect(theme.setTheme).toHaveBeenLastCalledWith("dark");
+  });
+
+  it("skips the undo when the intent cleared before the microtask ran", async () => {
+    const theme = makeThemeService();
+    const form = makeForm({ theme: "catppuccin" });
+    const scheme = makeScheme("dark");
+    const picker = createPicker(theme, form, scheme);
+    theme.setTheme("light");
+
+    picker.onChange({
+      preference: "dark",
+      active: { id: "dark", colorScheme: "dark" },
+    });
+    // The host section yields to a built-in choice before the undo runs.
+    scheme.changePref("light");
+    await tick();
+
+    expect(theme.setTheme).toHaveBeenLastCalledWith("light");
+    picker.dispose();
+  });
+});
+
+describe("createPicker built-in section subscription", () => {
+  it("records the first section value without acting", () => {
+    const theme = makeThemeService();
+    const form = makeForm({ theme: "catppuccin" });
+    const scheme = makeScheme("dark");
+    const picker = createPicker(theme, form, scheme);
+
+    // The create-time convergence already switched to the marker.
+    expect(theme.setTheme).toHaveBeenCalledWith("catppuccin");
+    expect(form.set).not.toHaveBeenCalled();
+    picker.dispose();
+  });
+
+  it("yields the marker when the section switches to a built-in", () => {
+    const theme = makeThemeService();
+    const form = makeForm({ theme: "catppuccin" });
+    const scheme = makeScheme("light");
+    const picker = createPicker(theme, form, scheme);
+
+    scheme.changePref("dark");
+
+    expect(form.set).toHaveBeenCalledWith("theme", "system");
+    expect(theme.setTheme).toHaveBeenLastCalledWith("dark");
+    // The cleared intent no longer re-asserts a built-in activation.
+    picker.onChange({
+      preference: "dark",
+      active: { id: "dark", colorScheme: "dark" },
+    });
+    expect(theme.setTheme).toHaveBeenLastCalledWith("dark");
+    picker.dispose();
+  });
+
+  it("yields the marker when the section switches to system", () => {
+    const theme = makeThemeService();
+    const form = makeForm({ theme: "catppuccin" });
+    const scheme = makeScheme("light");
+    const picker = createPicker(theme, form, scheme);
+
+    scheme.changePref("system");
+
+    expect(form.set).toHaveBeenCalledWith("theme", "system");
+    picker.dispose();
+  });
+
+  it("skips the switch when the live preference already matches the section", () => {
+    const theme = makeThemeService();
+    const form = makeForm({ theme: "catppuccin" });
+    const scheme = makeScheme("light");
+    const picker = createPicker(theme, form, scheme);
+    // The host row already switched the live preference to the new scheme.
+    theme.setTheme("dark");
+
+    scheme.changePref("dark");
+
+    expect(theme.setTheme).toHaveBeenLastCalledWith("dark");
+    expect(form.set).toHaveBeenCalledWith("theme", "system");
+    picker.dispose();
+  });
+
+  it("ignores an unchanged section value", () => {
+    const theme = makeThemeService();
+    const form = makeForm({ theme: "catppuccin" });
+    const scheme = makeScheme("light");
+    const picker = createPicker(theme, form, scheme);
+
+    scheme.changePref("light");
+
+    expect(form.set).not.toHaveBeenCalled();
+    picker.dispose();
+  });
+
+  it("ignores an undefined section value", () => {
+    const theme = makeThemeService();
+    const form = makeForm({ theme: "catppuccin" });
+    const scheme = makeScheme(undefined);
+    const picker = createPicker(theme, form, scheme);
+
+    scheme.changePref(undefined);
+
+    expect(form.set).not.toHaveBeenCalled();
+    picker.dispose();
+  });
+
+  it("ignores a section preference outside the built-in vocabulary", () => {
+    const theme = makeThemeService();
+    const form = makeForm({ theme: "catppuccin" });
+    const scheme = makeScheme("light");
+    const picker = createPicker(theme, form, scheme);
+
+    scheme.changePref("nord");
+
+    expect(form.set).not.toHaveBeenCalled();
+    picker.dispose();
+  });
+});
+
+describe("createPicker misc", () => {
+  it("delegates restore to the marker convergence", () => {
+    const theme = makeThemeService();
+    const form = makeForm({ theme: "catppuccin" });
+    const scheme = makeScheme();
+    const picker = createPicker(theme, form, scheme);
+    theme.setTheme("dark");
+
+    picker.restore();
+
+    expect(theme.setTheme).toHaveBeenLastCalledWith("catppuccin");
+    picker.dispose();
   });
 
   it("exposes the current snapshot through getTheme", () => {
     const theme = makeThemeService();
-    const scope = makeScope();
-    const picker = createPicker(theme, scope);
+    const form = makeForm();
+    const scheme = makeScheme();
+    const picker = createPicker(theme, form, scheme);
 
     const snapshot = picker.getTheme();
     expect(snapshot.preference).toBe("system");
     expect(snapshot.active.id).toBe("dark");
     expect(snapshot.themes.map((t) => t.id)).toEqual(themes.map((t) => t.id));
+    picker.dispose();
   });
 
-  it("subscribes to the scope for teardown on dispose", () => {
+  it("drops both form subscriptions on dispose", () => {
     const theme = makeThemeService();
-    const scope = makeScope();
-    const picker = createPicker(theme, scope);
+    const form = makeForm();
+    const scheme = makeScheme();
+    const picker = createPicker(theme, form, scheme);
 
     picker.dispose();
 
-    expect(scope.subscribe).toHaveBeenCalledTimes(1);
+    expect(form.subscribe).toHaveBeenCalledTimes(1);
+    expect(scheme.subscribe).toHaveBeenCalledTimes(1);
   });
 });

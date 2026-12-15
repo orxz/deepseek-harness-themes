@@ -13,10 +13,12 @@ describe("bundle manifest", () => {
     const manifest = JSON.parse(readPackageFile("package.json")) as {
       dsh?: { bundle?: { patch?: string } };
       files?: string[];
+      engines?: { dsh?: string };
     };
 
     expect(manifest.dsh?.bundle?.patch).toBe("./cordis.patch.yml");
     expect(manifest.files).toContain("cordis.patch.yml");
+    expect(manifest.engines?.dsh).toBe("^0.3.0-rc.1");
   });
 
   it("asks the installing profile for none of its peers", () => {

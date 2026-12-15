@@ -26,7 +26,7 @@ describe("client bundle dependency policy", () => {
     ) => boolean;
 
     expect(alwaysBundle("@deepseek-ai/schemastery")).toBe(false);
-    expect(alwaysBundle("@deepseek-ai/dsh-client-runtime/client")).toBe(false);
+    expect(alwaysBundle("@deepseek-ai/dsh-client-store")).toBe(false);
     expect(alwaysBundle("react/jsx-runtime")).toBe(false);
     expect(alwaysBundle("clsx")).toBe(true);
     expect(alwaysBundle("@dshthemes/core")).toBe(true);
